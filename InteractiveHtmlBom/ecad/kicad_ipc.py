@@ -1200,7 +1200,11 @@ class KiCadIPCParser(EcadParser):
         if os.path.abspath(file_name) == os.path.abspath(self.file_name):
             return self.parse_extra_data_from_pcb()
         if os.path.splitext(file_name)[1] == '.kicad_pcb':
-            return None
+            raise ParsingException(
+                'Can not read fields from %s.\n'
+                'Fields can only be read from the board that is open in '
+                'KiCad (%s), or from a netlist or xml file.'
+                % (file_name, self.file_name))
 
         data = parse_schematic_data(file_name)
         if data is None:
@@ -1223,6 +1227,20 @@ class KiCadIPCParser(EcadParser):
         return ("Netlist, xml and pcb files (*.net; *.xml; *.kicad_pcb)|"
                 "*.net;*.xml;*.kicad_pcb")
 
+    def footprint_category(self, footprint):
+        """Value of the footprint's "Category" field, used to sort the BOM
+        even when the field is not one of the shown columns."""
+        category = ''
+        for t in footprint.texts_and_fields:
+            if isinstance(t, Field) and t.name.lower() == 'category':
+                category = t.text.value
+        variant = self._footprint_variant(footprint)
+        if variant is not None:
+            for k, v in variant.fields.items():
+                if k.lower() == 'category' and v:
+                    category = v
+        return category
+
     def footprint_to_component(self, footprint, extra_fields):
         footprint_name = str(footprint.definition.id.name)
 
@@ -1238,7 +1256,8 @@ class KiCadIPCParser(EcadParser):
                          footprint_name,
                          self.layer_letter(footprint.layer),
                          attr,
-                         extra_fields)
+                         extra_fields,
+                         self.footprint_category(footprint))
 
     # ------------------------------------------------------------------
 

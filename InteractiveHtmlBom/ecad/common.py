@@ -1,3 +1,6 @@
+from ..errors import ParsingException
+
+
 class ExtraFieldData(object):
     def __init__(self, fields, fields_by_ref, fields_by_index=None):
         self.fields = fields
@@ -61,6 +64,8 @@ class EcadParser(object):
         :return:
         """
         data = self.get_extra_field_data(file_name)
+        if data is None:
+            raise ParsingException('Failed parsing %s' % file_name)
         if normalize_case:
             data = self.normalize_field_names(data)
         return ExtraFieldData(
@@ -88,10 +93,12 @@ class EcadParser(object):
 class Component(object):
     """Simple data object to store component data needed for bom table."""
 
-    def __init__(self, ref, val, footprint, layer, attr=None, extra_fields={}):
+    def __init__(self, ref, val, footprint, layer, attr=None, extra_fields={},
+                 category=''):
         self.ref = ref
         self.val = val
         self.footprint = footprint
         self.layer = layer
         self.attr = attr
         self.extra_fields = extra_fields
+        self.category = category

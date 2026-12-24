@@ -577,6 +577,13 @@ function getSelectedBomList() {
   return out;
 }
 
+// Checkbox input of a BOM row, wherever its column is. Returns undefined if
+// the row does not have it, e.g. when the checkbox columns are hidden.
+function getRowCheckbox(row, checkboxname) {
+  return [...row.querySelectorAll("input[type=checkbox]")].find(
+    input => input.dataset.checkbox == checkboxname);
+}
+
 function checkboxSetUnsetAllHandler(checkboxname) {
   return function () {
     var checkboxnum = 0;
@@ -591,14 +598,15 @@ function checkboxSetUnsetAllHandler(checkboxname) {
     var checkbox;
     var row;
     for (row of bombody.childNodes) {
-      checkbox = row.childNodes[checkboxnum + 1].childNodes[0];
+      checkbox = getRowCheckbox(row, settings.checkboxes[checkboxnum]);
+      if (!checkbox) return;
       if (!checkbox.checked || checkbox.indeterminate) {
         allset = false;
         break;
       }
     }
     for (row of bombody.childNodes) {
-      checkbox = row.childNodes[checkboxnum + 1].childNodes[0];
+      checkbox = getRowCheckbox(row, settings.checkboxes[checkboxnum]);
       checkbox.checked = !allset;
       checkbox.indeterminate = false;
       checkbox.onchange();
@@ -963,6 +971,7 @@ function populateBomBody(placeholderColumn = null, placeHolderElements = null) {
               td = document.createElement("TD");
               var input = document.createElement("input");
               input.type = "checkbox";
+              input.dataset.checkbox = checkbox;
               [input.onchange, td.ontouchstart, td.ontouchend] = createCheckboxHandlers(input, checkbox, references, tr);
               setBomCheckboxState(checkbox, input, references);
               if (input.checked && settings.markWhenChecked == checkbox) {
@@ -1041,6 +1050,7 @@ function populateBomBody(placeholderColumn = null, placeHolderElements = null) {
 }
 
 function highlightPreviousRow() {
+  if (!highlightHandlers.length) return;
   if (!currentHighlightedRowId) {
     highlightHandlers[highlightHandlers.length - 1].handler();
   } else {
@@ -1060,6 +1070,7 @@ function highlightPreviousRow() {
 }
 
 function highlightNextRow() {
+  if (!highlightHandlers.length) return;
   if (!currentHighlightedRowId) {
     highlightHandlers[0].handler();
   } else {
@@ -1216,19 +1227,31 @@ function populateMetadata() {
     /^v\d+\.\d+/.exec(pcbdata.ibom_version)[0];
 }
 
+function destroySplits() {
+  if (bomsplit) {
+    bomsplit.destroy();
+    bomsplit = null;
+  }
+  if (canvassplit) {
+    canvassplit.destroy();
+    canvassplit = null;
+  }
+  // Set by the layout without BOM table
+  document.getElementById("canvasdiv").style.width = "";
+}
+
 function changeBomLayout(layout) {
   document.getElementById("bom-btn").classList.remove("depressed");
   document.getElementById("lr-btn").classList.remove("depressed");
   document.getElementById("tb-btn").classList.remove("depressed");
+  document.getElementById("tc-btn").classList.remove("depressed");
+  document.getElementById("draw-btn").classList.remove("depressed");
+  document.getElementById("bomdiv").style.display =
+    layout == "drawings-only" ? "none" : "";
   switch (layout) {
     case 'bom-only':
       document.getElementById("bom-btn").classList.add("depressed");
-      if (bomsplit) {
-        bomsplit.destroy();
-        bomsplit = null;
-        canvassplit.destroy();
-        canvassplit = null;
-      }
+      destroySplits();
       document.getElementById("frontcanvas").style.display = "none";
       document.getElementById("backcanvas").style.display = "none";
       document.getElementById("topmostdiv").style.height = "";
@@ -1244,12 +1267,7 @@ function changeBomLayout(layout) {
       document.getElementById("canvasdiv").classList.remove("split-horizontal");
       document.getElementById("frontcanvas").classList.add("split-horizontal");
       document.getElementById("backcanvas").classList.add("split-horizontal");
-      if (bomsplit) {
-        bomsplit.destroy();
-        bomsplit = null;
-        canvassplit.destroy();
-        canvassplit = null;
-      }
+      destroySplits();
       bomsplit = Split(['#bomdiv', '#canvasdiv'], {
         sizes: [50, 50],
         onDragEnd: resizeAll,
@@ -1272,12 +1290,7 @@ function changeBomLayout(layout) {
       document.getElementById("canvasdiv").classList.add("split-horizontal");
       document.getElementById("frontcanvas").classList.remove("split-horizontal");
       document.getElementById("backcanvas").classList.remove("split-horizontal");
-      if (bomsplit) {
-        bomsplit.destroy();
-        bomsplit = null;
-        canvassplit.destroy();
-        canvassplit = null;
-      }
+      destroySplits();
       bomsplit = Split(['#bomdiv', '#canvasdiv'], {
         sizes: [50, 50],
         onDragEnd: resizeAll,
@@ -1289,10 +1302,55 @@ function changeBomLayout(layout) {
         direction: "vertical",
         onDragEnd: resizeAll
       });
+      break;
+    case 'drawings-only':
+      document.getElementById("draw-btn").classList.add("depressed");
+      document.getElementById("frontcanvas").style.display = "";
+      document.getElementById("backcanvas").style.display = "";
+      document.getElementById("topmostdiv").style.height = "100%";
+      document.getElementById("topmostdiv").style.display = "flex";
+      for (var id of ["canvasdiv", "frontcanvas", "backcanvas"]) {
+        document.getElementById(id).classList.add("split-horizontal");
+      }
+      destroySplits();
+      document.getElementById("canvasdiv").style.width = "100%";
+      canvassplit = Split(['#frontcanvas', '#backcanvas'], {
+        sizes: [50, 50],
+        gutterSize: 5,
+        onDragEnd: resizeAll
+      });
+      break;
+    case 'three-columns':
+      document.getElementById("tc-btn").classList.add("depressed");
+      document.getElementById("frontcanvas").style.display = "";
+      document.getElementById("backcanvas").style.display = "";
+      document.getElementById("topmostdiv").style.height = "100%";
+      document.getElementById("topmostdiv").style.display = "flex";
+      for (var id of ["bomdiv", "canvasdiv", "frontcanvas", "backcanvas"]) {
+        document.getElementById(id).classList.add("split-horizontal");
+      }
+      destroySplits();
+      bomsplit = Split(['#bomdiv', '#canvasdiv'], {
+        sizes: [100 / 3, 200 / 3],
+        onDragEnd: resizeAll,
+        gutterSize: 5
+      });
+      canvassplit = Split(['#frontcanvas', '#backcanvas'], {
+        sizes: [50, 50],
+        gutterSize: 5,
+        onDragEnd: resizeAll
+      });
   }
   settings.bomlayout = layout;
   writeStorage("bomlayout", layout);
   changeCanvasLayout(settings.canvaslayout);
+}
+
+// BOM, front and back side by side. Shows both sides even if only one of
+// them was visible before.
+function showThreeColumns() {
+  settings.canvaslayout = "FB";
+  changeBomLayout("three-columns");
 }
 
 function changeBomMode(mode) {
@@ -1344,9 +1402,9 @@ function toggleBomCheckbox(bomrowid, checkboxnum) {
   if (!bomrowid || checkboxnum > settings.checkboxes.length) {
     return;
   }
-  var bomrow = document.getElementById(bomrowid);
-  var childNum = checkboxnum + settings.columnOrder.indexOf("checkboxes");
-  var checkbox = bomrow.childNodes[childNum].childNodes[0];
+  var checkbox = getRowCheckbox(
+    document.getElementById(bomrowid), settings.checkboxes[checkboxnum - 1]);
+  if (!checkbox) return;
   checkbox.checked = !checkbox.checked;
   checkbox.indeterminate = false;
   checkbox.onchange();
@@ -1361,9 +1419,9 @@ function checkBomCheckbox(bomrowid, checkboxname) {
   if (!bomrowid || checkboxnum >= settings.checkboxes.length) {
     return;
   }
-  var bomrow = document.getElementById(bomrowid);
-  var childNum = checkboxnum + 1 + settings.columnOrder.indexOf("checkboxes");
-  var checkbox = bomrow.childNodes[childNum].childNodes[0];
+  var checkbox = getRowCheckbox(
+    document.getElementById(bomrowid), settings.checkboxes[checkboxnum]);
+  if (!checkbox) return;
   checkbox.checked = true;
   checkbox.indeterminate = false;
   checkbox.onchange();
@@ -1477,10 +1535,18 @@ function constrain(number, min, max) {
 }
 
 document.onkeydown = function (e) {
+  if (document.activeElement.type == "number" && e.key.startsWith("Arrow")) {
+    // Let arrows edit the number of boards
+    return;
+  }
   switch (e.key) {
     case "n":
       if (document.activeElement.type == "text") {
         return;
+      }
+      if (e.altKey || e.ctrlKey || e.metaKey) {
+        // Alt+N switches to the back side below
+        break;
       }
       if (currentHighlightedRowId !== null) {
         checkBomCheckbox(currentHighlightedRowId, "placed");
@@ -1536,6 +1602,14 @@ document.onkeydown = function (e) {
         break;
       case "c":
         changeBomLayout("top-bottom");
+        e.preventDefault();
+        break;
+      case "a":
+        changeBomLayout("drawings-only");
+        e.preventDefault();
+        break;
+      case "s":
+        showThreeColumns();
         e.preventDefault();
         break;
       case "v":

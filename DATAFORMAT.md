@@ -424,7 +424,7 @@ config = {
   "redraw_on_drag": bool,
   "board_rotation": int,
   "checkboxes": "checkbox1,checkbox2,...",
-  "bom_view": "bom-only" | "left-right" | "top-bottom",
+  "bom_view": "bom-only" | "left-right" | "top-bottom" | "three-columns" | "drawings-only",
   "layer_view": "F" | "FB" | "B",
   "extra_fields": ["field1_name", "field2_name", ...],
 }

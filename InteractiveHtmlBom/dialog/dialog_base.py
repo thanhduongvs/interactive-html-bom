@@ -161,7 +161,7 @@ class HtmlSettingsPanelBase ( wx.Panel ):
 
         b_sizer.Add( sbSizer31, 0, wx.ALL|wx.EXPAND, 5 )
 
-        bomDefaultViewChoices = [ u"BOM only", u"BOM left, drawings right", u"BOM top, drawings bottom" ]
+        bomDefaultViewChoices = [ u"BOM only", u"BOM left, drawings right", u"BOM top, drawings bottom", u"3 columns: BOM, front, back", u"Drawings only" ]
         self.bomDefaultView = wx.RadioBox( self, wx.ID_ANY, u"BOM View", wx.DefaultPosition, wx.DefaultSize, bomDefaultViewChoices, 1, wx.RA_SPECIFY_COLS )
         self.bomDefaultView.SetSelection( 1 )
         b_sizer.Add( self.bomDefaultView, 0, wx.ALL|wx.EXPAND, 5 )

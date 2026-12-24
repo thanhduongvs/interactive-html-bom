@@ -26,7 +26,8 @@ class Config:
     )  # type: str
 
     # Helper constants
-    bom_view_choices = ['bom-only', 'left-right', 'top-bottom']
+    bom_view_choices = ['bom-only', 'left-right', 'top-bottom',
+                        'three-columns', 'drawings-only']
     layer_view_choices = ['F', 'FB', 'B']
     default_sort_order = [
         'C', 'R', 'L', 'D', 'U', 'Y', 'X', 'F', 'SW', 'A',

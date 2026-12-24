@@ -127,7 +127,7 @@ def main():
         try:
             ibom.run_with_dialog(parser, config, logger)
         except ParsingException as e:
-            exit_error(logger, ExitCodes.ERROR_PARSE, e)
+            exit_error(logger, ExitCodes.ERROR_PARSE, str(e))
     else:
         config.set_from_args(args)
         try:

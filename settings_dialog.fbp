@@ -1213,7 +1213,7 @@
             <property name="caption"></property>
             <property name="caption_visible">1</property>
             <property name="center_pane">0</property>
-            <property name="choices">&quot;BOM only&quot; &quot;BOM left, drawings right&quot; &quot;BOM top, drawings bottom&quot;</property>
+            <property name="choices">&quot;BOM only&quot; &quot;BOM left, drawings right&quot; &quot;BOM top, drawings bottom&quot; &quot;3 columns: BOM, front, back&quot; &quot;Drawings only&quot;</property>
             <property name="close_button">1</property>
             <property name="context_help"></property>
             <property name="context_menu">1</property>

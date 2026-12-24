@@ -53,6 +53,15 @@ version 11). KiCad boards are read over the IPC API instead:
   regular text, castellated holes are not clipped to the board edge, and the
   KiCad variant must be chosen with `--kicad-variant` (needs KiCad 10.0.7+).
 
+### BOM order
+
+Rows are sorted by the `Category` field, then by value. Resistors, capacitors
+and inductors are sorted by their numeric value from small to large, equal values
+by rating (`1uF/25V` before `1uF/50V`), and non-numeric values such as `NC` go
+last. The `Category` column does not have to be shown. If the field is empty,
+`R`, `C` and `L` parts are recognized by their reference; other parts without a
+category go to the end, in the "Component sort order" from the settings.
+
 ## License and credits
 
 Plugin code is licensed under MIT license, see `LICENSE` for more info.

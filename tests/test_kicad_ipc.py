@@ -25,6 +25,8 @@ os.environ.setdefault('INTERACTIVE_HTML_BOM_NO_DISPLAY', '1')
 
 from InteractiveHtmlBom.core import ibom  # noqa: E402
 from InteractiveHtmlBom.core.config import Config  # noqa: E402
+from InteractiveHtmlBom.ecad.common import Component  # noqa: E402
+from InteractiveHtmlBom.errors import ParsingException  # noqa: E402
 from InteractiveHtmlBom.ecad.kicad_ipc import KiCadIPCParser  # noqa: E402
 
 BL = bpb.BoardLayer
@@ -227,6 +229,20 @@ class FakeVariant(object):
         self.do_not_populate = dnp
         self.exclude_from_bill_of_materials = exclude
         self.fields = fields or {}
+
+
+def make_variant(name, dnp=False, exclude=False, fields=None):
+    """A real kipy variant, or a fake one if kipy does not have them."""
+    try:
+        from kipy.board_types import FootprintVariant
+    except ImportError:
+        return FakeVariant(name, dnp, exclude, fields)
+    variant = FootprintVariant()
+    variant.name = name
+    variant.do_not_populate = dnp
+    variant.exclude_from_bill_of_materials = exclude
+    variant.fields = fields or {}
+    return variant
 
 
 def make_board(tmp_path):
@@ -534,12 +550,12 @@ def test_variants(tmp_path):
     parser, _, _ = make_parser(tmp_path, kicad_variant="LowCost",
                                show_fields=["Value", "MPN"])
     fps = {f.reference_field.text.value: f for f in parser.footprints}
-    fps["R1"].variants = [FakeVariant("Other", dnp=True),
-                          FakeVariant("LowCost",
+    fps["R1"].variants = [make_variant("Other", dnp=True),
+                          make_variant("LowCost",
                                       fields={"Value": "4k7",
                                               "MPN": "RC0402"})]
-    fps["U1"].variants = [FakeVariant("LowCost", dnp=False)]
-    fps["J1"].variants = [FakeVariant("LowCost", dnp=True, exclude=True)]
+    fps["U1"].variants = [make_variant("LowCost", dnp=False)]
+    fps["J1"].variants = [make_variant("LowCost", dnp=True, exclude=True)]
     fps["H1"].variants = []
 
     pcbdata, components = parser.parse()
@@ -636,3 +652,61 @@ def test_inner_layers_only_with_tracks(tmp_path):
     parser, _, _ = make_parser(tmp_path, include_tracks=False)
     pcbdata, _ = parser.parse()
     assert "inner_layers" not in pcbdata
+
+
+@pytest.mark.parametrize("normalize", [False, True])
+@pytest.mark.parametrize("name", ["other.kicad_pcb", "broken.net"])
+def test_unusable_extra_data_file(tmp_path, name, normalize):
+    extra = tmp_path / name
+    extra.write_text(u"(export (version E))")
+    parser, _, _ = make_parser(tmp_path, show_fields=["Value", "MPN"],
+                               extra_data_file=str(extra),
+                               normalize_field_case=normalize)
+    with pytest.raises(ParsingException, match=name):
+        parser.parse()
+
+
+def bom_order(parts, **config_values):
+    """Values of the BOM rows for (ref, value, category) parts."""
+    config = Config("test", "")
+    for k, val in config_values.items():
+        setattr(config, k, val)
+    components = [Component(r, val, "FP", "F", "Normal", {}, category)
+                  for r, val, category in parts]
+    bom = ibom.generate_bom(components, config)
+    assert bom["F"] == bom["both"]
+    return [components[row[0][1]].val for row in bom["both"]]
+
+
+@pytest.mark.parametrize("category,prefix,expected", [
+    ("Resistor", "R", [
+        "0R", "1mR", "R010", "100mR", "1R5", "100R", "2K", "4K7", "10K/0.1W",
+        "10K/1/4W", "50K", "56K7", "100K", "1M", "5M6", "NC"]),
+    ("Capacitor", "C", [
+        "1pF", "5.6pF", "100pF", "1nF", "5.6nF", "100nF", "1uF", "1uF/6V3",
+        "1uF/25V", "1uF/50V", "1uF/100V", "10uF 25V", "100uF/100V", "NC"]),
+    ("Inductor", "L", [
+        "1nH", "24nH", "1uH/500mA", "1uH/1A", "1uH/2A", "5.6uH", "10uH"]),
+])
+def test_bom_sorted_by_value(category, prefix, expected):
+    for cat in (category, category + "s", ""):
+        parts = [(prefix + str(i + 1), val, cat)
+                 for i, val in enumerate(reversed(expected))]
+        assert bom_order(parts) == expected
+
+
+def test_bom_sorted_by_category():
+    parts = [("U1", "MCU", "IC"), ("R1", "10K", "Resistor"), ("T1", "TP", ""),
+             ("R2", "1K", ""), ("D1", "LED", "Diode"), ("Q1", "Q", ""),
+             ("C1", "1uF", "Capacitor"), ("J1", "XH-10P", "Connector"),
+             ("J2", "XH-2P", "Connector"), ("Y1", "8MHz", "")]
+    assert bom_order(parts) == [
+        "1uF", "XH-2P", "XH-10P", "LED", "MCU", "1K", "10K", "8MHz", "Q",
+        "TP"]
+
+
+def test_category_read_from_board(tmp_path):
+    parser, _, _ = make_parser(tmp_path)  # Category column is not shown
+    _, components = parser.parse()
+    assert {c.ref: c.category for c in components} == {
+        "R1": "", "J1": "Connector", "U1": "", "H1": ""}

@@ -96,6 +96,43 @@ def skip_component(m, config):
     return False
 
 
+# Categories sorted by numeric value: (name, unit, reference prefixes)
+VALUE_CATEGORIES = [
+    ('resistor', 'R', ('R', 'RV')),
+    ('capacitor', 'F', ('C',)),
+    ('inductor', 'H', ('L',)),
+]
+
+
+def component_category(m):
+    # type: (Component) -> tuple
+    """
+    Returns (category, unit) of a component for sorting. Category is
+    lowercase and singular, '' if unknown. Unit is 'R', 'F' or 'H' for
+    parts that are sorted by numeric value, otherwise ''.
+    Resistors, capacitors and inductors with an empty Category field are
+    recognized by their reference prefix.
+    """
+    category = ''
+    for name, value in m.extra_fields.items():
+        if name.lower() == 'category' and value:
+            category = value
+    category = (category or m.category or '').strip().lower()
+    if category == '~':
+        category = ''
+    if category.endswith('s'):
+        category = category[:-1]  # "Resistors" and "Resistor" are the same
+
+    for name, unit, _ in VALUE_CATEGORIES:
+        if name in category:
+            return category, unit
+    prefix = re.findall('^[A-Z]*', m.ref)[0]
+    for name, unit, prefixes in VALUE_CATEGORIES:
+        if prefix in prefixes:
+            return category or name, unit
+    return category, ''
+
+
 def generate_bom(pcb_footprints, config):
     # type: (list, Config) -> dict
     """
@@ -107,7 +144,7 @@ def generate_bom(pcb_footprints, config):
     """
 
     def convert(text):
-        return int(text) if text.isdigit() else text.lower()
+        return int(text) if text.isdecimal() else text.lower()
 
     def alphanum_key(key):
         return [convert(c)
@@ -186,14 +223,25 @@ def generate_bom(pcb_footprints, config):
 
         bom_table.append(natural_sort(refs))
 
-    # sort table by reference prefix and quantity
+    # sort table by category, then by value
     def row_sort_key(element):
-        prefix = re.findall('^[^0-9]*', element[0][0])[0]
-        if prefix in config.component_sort_order:
-            ref_ord = config.component_sort_order.index(prefix)
+        ref, index = element[0]
+        category, unit = component_category(pcb_footprints[index])
+        if category:
+            ref_ord = 0
         else:
-            ref_ord = config.component_sort_order.index('~')
-        return ref_ord, -len(element), alphanum_key(element[0][0])
+            # No category: after all the others, by reference prefix
+            prefix = re.findall('^[^0-9]*', ref)[0]
+            if prefix not in config.component_sort_order:
+                prefix = '~'
+            ref_ord = config.component_sort_order.index(prefix)
+
+        val = pcb_footprints[index].val
+        number = units.sortValue(val, unit) if unit else None
+        # Values that are not numbers (e.g. "NC") go after the numeric ones
+        value_key = (0,) + number if number else (1, 0, 0)
+        return (not category, category, ref_ord, unit, value_key,
+                alphanum_key(val), alphanum_key(ref))
 
     if '~' not in config.component_sort_order:
         config.component_sort_order.append('~')

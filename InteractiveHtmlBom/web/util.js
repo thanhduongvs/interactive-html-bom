@@ -569,7 +569,7 @@ function initDefaults() {
   if (settings.bomlayout === null) {
     settings.bomlayout = config.bom_view;
   }
-  if (!['bom-only', 'left-right', 'top-bottom'].includes(settings.bomlayout)) {
+  if (!['bom-only', 'left-right', 'top-bottom', 'three-columns', 'drawings-only'].includes(settings.bomlayout)) {
     settings.bomlayout = config.bom_view;
   }
   settings.bommode = readStorage("bommode");

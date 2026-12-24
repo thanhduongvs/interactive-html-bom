@@ -194,3 +194,73 @@ def compareValues(c1, c2):
             return True  # no units for component 2
 
     return False
+
+
+# ----------------------------------------------------------------------
+# Numeric sort keys for resistor / capacitor / inductor values
+
+SORT_VALUE_REGEX = re.compile(
+    u"^\\s*(?P<num>\\d+(?:[.,]\\d+)?|\\.\\d+)"
+    u"\\s*(?P<prefix>[Mm][Ee][Gg][Aa]?|[pPnNuU\u03bc\u00b5mMkKgG])?"
+    u"\\s*(?P<unit>[Oo][Hh][Mm][Ss]?|[rR\u03a9\u2126fFhH])?"
+    u"(?:(?<=[^\\d\\s.,])(?P<post>\\d+))?"
+    u"\\s*(?:[Oo][Hh][Mm][Ss]?|[rR\u03a9\u2126fFhH])?"
+    u"(?![A-Za-z0-9])")
+# Shunt style resistor values, e.g. "R010" is 0.010 Ohm
+LEADING_R_REGEX = re.compile("^\\s*[rR](\\d+)(?![A-Za-z0-9])")
+
+SORT_PREFIXES = {
+    "p": 1e-12, "n": 1e-9, "u": 1e-6, u"\u03bc": 1e-6, u"\u00b5": 1e-6,
+    "m": 1e-3, "k": 1e3, "g": 1e9,
+}
+
+# Rating that follows the value: "1uF/25V", "1uH/1.2A", "10K/0.25W"
+RATING_REGEXES = {
+    unit: re.compile(
+        "(?:(\\d+)/)?(\\d+(?:\\.\\d+)?)\\s*([mk])?" + letter +
+        "(\\d*)(?![A-Za-z])", re.IGNORECASE)
+    for unit, letter in (("R", "W"), ("F", "V"), ("H", "A"))
+}
+
+
+def _ratingValue(text, unit):
+    match = RATING_REGEXES[unit].search(text)
+    if not match:
+        return 0.0
+    numerator, number, prefix, post = match.groups()
+    if post and "." not in number:
+        number += "." + post  # "6V3"
+    value = float(number)
+    if numerator and unit == "R" and value:
+        value = float(numerator) / value  # "1/4W"
+    return value * {"m": 1e-3, "k": 1e3}.get((prefix or "").lower(), 1)
+
+
+def sortValue(valString, unit):
+    # type: (str, str) -> tuple | None
+    """
+    Parses a resistor ("R"), capacitor ("F") or inductor ("H") value into
+    (value, rating) numbers for sorting, or None if it is not a number.
+    Unlike compMatch() text after the value is allowed:
+    sortValue("4K7", "R") returns (4700.0, 0.0)
+    sortValue("1uF/25V", "F") returns (1e-06, 25.0)
+    """
+    match = LEADING_R_REGEX.match(valString) if unit == "R" else None
+    if match:
+        value = float("0." + match.group(1))
+    else:
+        match = SORT_VALUE_REGEX.match(valString)
+        if not match:
+            return None
+        number = match.group("num").replace(",", ".")
+        if match.group("post") and "." not in number:
+            number += "." + match.group("post")
+        prefix = match.group("prefix") or ""
+        if prefix.lower().startswith("meg") or \
+                prefix == "M" and unit == "R":
+            multiplier = 1e6
+        else:
+            multiplier = SORT_PREFIXES.get(prefix.lower(), 1)
+        # Rounding makes 1uF and 1000nF exactly equal
+        value = float("%.12g" % (float(number) * multiplier))
+    return value, _ratingValue(valString[match.end():], unit)

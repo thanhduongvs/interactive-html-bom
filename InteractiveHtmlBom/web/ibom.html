@@ -210,8 +210,12 @@
                 title="BOM only"></button>
         <button id="lr-btn" class="middle-button" onclick="changeBomLayout('left-right')"
                 title="BOM left, drawings right"></button>
-        <button id="tb-btn" class="right-most-button" onclick="changeBomLayout('top-bottom')"
+        <button id="tc-btn" class="middle-button" onclick="showThreeColumns()"
+                title="3 columns: BOM, front, back"></button>
+        <button id="tb-btn" class="middle-button" onclick="changeBomLayout('top-bottom')"
                 title="BOM top, drawings bot"></button>
+        <button id="draw-btn" class="right-most-button" onclick="changeBomLayout('drawings-only')"
+                title="Drawings only, use F / FB / B to choose the side"></button>
       </div>
       <div class="button-container hideonprint">
         <button id="bom-grouped-btn" class="left-most-button" onclick="changeBomMode('grouped')"
